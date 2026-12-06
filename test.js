@@ -1,0 +1,18 @@
+const T=require('./mktest.js')(__dirname);const {ctx}=T;
+const ids=t=>ctx.scan(t).findings.map(f=>f.id);const has=(t,i)=>ids(t).indexOf(i)>-1;
+T.eq('files split',ctx.splitFiles('# FILE: a.py\nx=1\n# FILE: b.py\ny=2').map(f=>f.name),['a.py','b.py']);T.eq('single paste',ctx.splitFiles('x=1')[0].name,'pasted code');
+T.truthy('debug',has('DEBUG = True','debug'));T.eq('debug false is fine',has('DEBUG = False','debug'),false);T.eq('debug from env is fine',has('DEBUG = os.environ.get("DEBUG") == "1"','debug'),false);
+T.truthy('secret key',has("SECRET_KEY = 'abc'",'secret'));T.eq('secret from env is fine',has('SECRET_KEY = os.environ["SECRET_KEY"]','secret'),false);
+T.truthy('allowed hosts',has("ALLOWED_HOSTS = ['*']",'hosts'));T.eq('real hosts are fine',has("ALLOWED_HOSTS = ['example.com']",'hosts'),false);
+T.truthy('foreign key without on_delete',has('u = models.ForeignKey(User)','fk'));T.eq('foreign key with on_delete',has('u = models.ForeignKey(User, on_delete=models.CASCADE)','fk'),false);
+T.truthy('csrf_exempt',has('@csrf_exempt\ndef f(r): pass','csrf'));
+T.truthy('f-string sql',has('cursor.execute(f"select {x}")','sql'));T.truthy('percent sql',has('cursor.execute("select %s" % x)','sql'));T.eq('parameterised sql',has('cursor.execute("select %s", [x])','sql'),false);
+T.truthy('bare except',has('try:\n    x()\nexcept:\n    pass','except'));T.eq('typed except is fine',has('try:\n    x()\nexcept ValueError:\n    pass','except'),false);
+T.truthy('print',has('print(x)','print'));
+T.truthy('queryset loop',has('for o in Order.objects.all():\n    pass','qs-loop'));T.eq('select_related is fine',has('for o in Order.objects.select_related("user").all():\n    pass','qs-loop'),false);
+T.truthy('query inside a loop',has('for i in ids:\n    o = Order.objects.get(id=i)','query-loop'));T.eq('query after the loop is fine',has('for i in ids:\n    pass\no = Order.objects.get(id=1)','query-loop'),false);
+const s=ctx.scan(ctx.SAMPLE_INPUTS[0]);T.eq('three files',s.files,3);T.eq('nine findings',s.findings.length,9);
+T.eq('line number for the foreign key',s.findings.find(f=>f.id==='fk').line,2);T.eq('file name for the foreign key',s.findings.find(f=>f.id==='fk').file,'models.py');T.eq('settings line',s.findings.find(f=>f.id==='secret').line,2);
+T.truthy('sorted by severity',s.findings.every((f,i,a)=>i===0||({high:0,medium:1,low:2})[a[i-1].sev]<=({high:0,medium:1,low:2})[f.sev]));
+const out=ctx.run(ctx.SAMPLE_INPUTS);T.eq('four stats',out.stats.length,4);T.eq('high count',out.stats[1][1],4);T.eq('items',out.items.length,9);T.eq('clean',ctx.run(['x = 1']).items[0].sev,'ok');T.truthy('empty',ctx.run(['']).error.indexOf('Paste')===0);
+T.done();
